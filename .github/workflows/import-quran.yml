@@ -1,0 +1,47 @@
+name: Import Quran PDFs
+on:
+  workflow_dispatch:
+    inputs:
+      permission_confirmed:
+        description: Confirm permission to redistribute the original scans
+        required: true
+        type: boolean
+permissions:
+  contents: write
+jobs:
+  import:
+    if: inputs.permission_confirmed == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download original archive
+        run: curl --fail --location --retry 3 --max-time 300 'https://dawatehidayat.org/downloads/quran/13line/complete_quran.zip' -o /tmp/quran.zip
+      - name: Validate and import
+        run: |
+          python - <<'PY'
+          import zipfile, pathlib, re
+          with zipfile.ZipFile('/tmp/quran.zip') as z:
+              files = [x for x in z.infolist() if not x.is_dir() and x.filename.lower().endswith('.pdf') and not x.filename.startswith('__MACOSX/')]
+              assert len(files) == 30, 'Expected exactly 30 PDFs'
+              mapping = {}
+              for f in files:
+                  name = pathlib.PurePosixPath(f.filename).stem
+                  nums = re.findall(r'\d+', name)
+                  assert nums, name
+                  n = int(nums[-1])
+                  assert 1 <= n <= 30 and n not in mapping, name
+                  data = z.read(f)
+                  assert data.startswith(b'%PDF-'), name
+                  mapping[n] = data
+              assert set(mapping) == set(range(1,31))
+              pathlib.Path('pdfs').mkdir(exist_ok=True)
+              for n,data in mapping.items():
+                  pathlib.Path(f'pdfs/para{n:02}.pdf').write_bytes(data)
+          PY
+      - name: Commit original PDFs
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pdfs/
+          git diff --cached --quiet || git commit -m "Import original 13-line Quran PDFs"
+          git push
