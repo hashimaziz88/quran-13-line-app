@@ -1,5 +1,8 @@
 name: Import Quran PDFs
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-quran.yml']
   workflow_dispatch:
     inputs:
       permission_confirmed:
@@ -10,7 +13,7 @@ permissions:
   contents: write
 jobs:
   import:
-    if: inputs.permission_confirmed == true
+    if: github.event_name == 'push' || inputs.permission_confirmed == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
